@@ -5,7 +5,7 @@ import type { Artwork, RenderMode, TemplateStyle } from './types';
 export const TEMPLATE_STROKE = '#3a3a3a';
 export const TEMPLATE_PAPER = '#ffffff';
 export const DIMMED_ALPHA = 0.12;
-export const TINT_ALPHA = 0.28;
+export const TINT_ALPHA = 0.4;
 
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
@@ -56,6 +56,8 @@ export function drawArtwork(ctx: Ctx, art: Artwork, o: DrawOptions): number {
   const visible = (x: number, y: number, r: number) => x + r >= 0 && y + r >= 0 && x - r <= vw && y - r <= vh;
   const groups = groupBySlot(art, o.onlySlot ?? null);
   const lineWidth = Math.max(0.6, o.outlineMm * scale);
+  // Below ~10px per dot, full-strength outlines drown the colors; fade them until zoomed in.
+  const strokeFade = Math.min(1, Math.max(0.25, (art.maxDiameterMm * scale - 2) / 8));
   let drawn = 0;
 
   for (const [slot, indices] of groups) {
@@ -84,9 +86,12 @@ export function drawArtwork(ctx: Ctx, art: Artwork, o: DrawOptions): number {
       ctx.fill();
       ctx.globalAlpha = alpha;
     }
-    ctx.strokeStyle = colored && o.templateStyle === 'colored-outline' ? color : TEMPLATE_STROKE;
+    const coloredStroke = colored && o.templateStyle === 'colored-outline';
+    ctx.strokeStyle = coloredStroke ? color : TEMPLATE_STROKE;
     ctx.lineWidth = lineWidth;
+    if (!coloredStroke) ctx.globalAlpha = alpha * strokeFade;
     ctx.stroke();
+    ctx.globalAlpha = alpha;
   }
 
   if (o.mode === 'numbered' && art.isColor) drawLabels(ctx, art, o, groups, visible);

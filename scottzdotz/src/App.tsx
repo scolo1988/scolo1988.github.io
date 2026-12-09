@@ -106,7 +106,7 @@ export function App() {
   const [view, setView] = useState<ViewMode>('artwork');
   const [compare, setCompare] = useState<CompareMode>('off');
   const [highlight, setHighlight] = useState<number | null>(null);
-  const [templateStyle, setTemplateStyle] = useState<TemplateStyle>('plain');
+  const [templateStyle, setTemplateStyle] = useState<TemplateStyle>('tinted');
   const [dragging, setDragging] = useState(false);
   const [drawer, setDrawer] = useState<DrawerTab | null>(null);
   const [cropping, setCropping] = useState(false);
@@ -228,7 +228,22 @@ export function App() {
                 <Text size="xs" c="dimmed" truncate="end" maw={220} visibleFrom="sm" title={image.name}>
                   {image.name}
                 </Text>
-                <SegmentedControl size="xs" ml="auto" value={mode} data={views} onChange={(v) => setView(v as ViewMode)} />
+                <Group gap="xs" ml="auto" wrap="wrap" justify="flex-end">
+                  {isColor && (mode === 'template' || mode === 'numbered') && (
+                    <SegmentedControl
+                      size="xs"
+                      value={templateStyle}
+                      data={[
+                        { value: 'tinted', label: 'Tinted' },
+                        { value: 'colored-outline', label: 'Color outline' },
+                        { value: 'plain', label: 'Plain' },
+                      ]}
+                      onChange={(v) => setTemplateStyle(v as TemplateStyle)}
+                      aria-label="Template circle style"
+                    />
+                  )}
+                  <SegmentedControl size="xs" value={mode} data={views} onChange={(v) => setView(v as ViewMode)} />
+                </Group>
               </Group>
 
               <div className="stage-wrap checkerboard">
