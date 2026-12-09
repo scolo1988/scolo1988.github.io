@@ -19,6 +19,13 @@ export type Project = {
 
 export const projects: Project[] = [
   {
+    name: 'Photo Dot Art',
+    description:
+      'Turn a photo into dot art: a black-and-white halftone or a numbered 4–32 color dot-painting template, exported as PNG, SVG or a tiled actual-size PDF. Runs entirely in your browser.',
+    href: '/scottzdotz/',
+    tags: ['React', 'TypeScript', 'Mantine', 'Web Worker'],
+  },
+  {
     name: 'scolo1988.github.io',
     description: 'This site. Astro, deployed to GitHub Pages with GitHub Actions.',
     href: 'https://github.com/scolo1988/scolo1988.github.io',

@@ -19,9 +19,32 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: withastro/action@v3
+      - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            scottzdotz/package-lock.json
+
+      - name: Build homepage (Astro)
+        run: |
+          npm ci
+          npm run build
+
+      - name: Test and build Photo Dot Art (/scottzdotz)
+        working-directory: scottzdotz
+        run: |
+          npm ci
+          npm test
+          npm run build
+
+      - name: Combine
+        run: cp -R scottzdotz/dist dist/scottzdotz
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
 
   deploy:
     needs: build
