@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { hexToOklab, hexToRgb } from './color';
+import { fmt } from './format';
 import { makeGrid } from './grid';
 import { createCache, generate } from './generate';
 import { computeLayout } from './layout';
@@ -241,6 +243,22 @@ describe('pdf writer', () => {
     const pages = buildPdfPages(art, stats, DEFAULT_PDF_OPTIONS);
     expect(pages).toHaveLength(2 + tiles); // cover + reference + tiles
     expect(pages[2].content).toContain('Print at 100% \\(actual size\\)');
+  });
+
+  it('fills template dots with their colors, numbers in readable ink', () => {
+    const art = generate({ ...DEFAULT_SETTINGS, color: { ...DEFAULT_SETTINGS.color, mode: 4 } }, testImage(), 'k');
+    const stats = computeStats(art);
+    const opts = { ...DEFAULT_PDF_OPTIONS, coverSheet: false, includeReference: false, numbered: true, compress: false };
+    const tile = (style: typeof opts.templateStyle) =>
+      buildPdfPages(art, stats, { ...opts, templateStyle: style }).map((p) => p.content).join('\n');
+    const filled = tile('filled');
+    const plain = tile('plain');
+    const fills = (t: string) => (t.match(/ B\n|\nB\n/g) ?? []).length;
+    expect(fills(filled)).toBeGreaterThan(fills(plain));
+    const { r, g, b } = hexToRgb(art.palette[0].color);
+    expect(filled).toContain(`${fmt(r / 255)} ${fmt(g / 255)} ${fmt(b / 255)} rg`);
+    const dark = art.palette.find((p) => hexToOklab(p.color).L <= 0.62);
+    if (dark) expect(filled).toContain('1 1 1 rg');
   });
 });
 

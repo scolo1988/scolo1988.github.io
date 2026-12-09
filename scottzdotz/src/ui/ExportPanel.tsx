@@ -172,9 +172,10 @@ export function ExportPanel({ artwork, exporter: ex, templateStyle, onTemplateSt
           label="Template circles"
           value={templateStyle}
           options={[
-            { value: 'plain', label: 'Plain outlines' },
+            { value: 'filled', label: 'Full color' },
             { value: 'tinted', label: 'Light color tint' },
             { value: 'colored-outline', label: 'Colored outlines' },
+            { value: 'plain', label: 'Plain outlines' },
           ]}
           onChange={onTemplateStyle}
         />

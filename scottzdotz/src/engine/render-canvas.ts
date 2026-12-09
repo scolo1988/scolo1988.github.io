@@ -1,3 +1,4 @@
+import { inkOn } from './color';
 import { dotColor } from './generate';
 import { labelFor } from './labels';
 import type { Artwork, RenderMode, TemplateStyle } from './types';
@@ -80,8 +81,8 @@ export function drawArtwork(ctx: Ctx, art: Artwork, o: DrawOptions): number {
       continue;
     }
     const colored = art.isColor && o.templateStyle !== 'plain';
-    if (colored && o.templateStyle === 'tinted') {
-      ctx.globalAlpha = alpha * TINT_ALPHA;
+    if (colored && (o.templateStyle === 'tinted' || o.templateStyle === 'filled')) {
+      ctx.globalAlpha = alpha * (o.templateStyle === 'filled' ? 1 : TINT_ALPHA);
       ctx.fillStyle = color;
       ctx.fill();
       ctx.globalAlpha = alpha;
@@ -89,7 +90,8 @@ export function drawArtwork(ctx: Ctx, art: Artwork, o: DrawOptions): number {
     const coloredStroke = colored && o.templateStyle === 'colored-outline';
     ctx.strokeStyle = coloredStroke ? color : TEMPLATE_STROKE;
     ctx.lineWidth = lineWidth;
-    if (!coloredStroke) ctx.globalAlpha = alpha * strokeFade;
+    const hasFill = colored && (o.templateStyle === 'tinted' || o.templateStyle === 'filled');
+    if (hasFill) ctx.globalAlpha = alpha * strokeFade;
     ctx.stroke();
     ctx.globalAlpha = alpha;
   }
@@ -106,13 +108,14 @@ function drawLabels(
   groups: Map<number, number[]>,
   visible: (x: number, y: number, r: number) => boolean,
 ) {
-  ctx.fillStyle = TEMPLATE_STROKE;
+  const filled = o.templateStyle === 'filled';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   let font = '';
   for (const [slot, indices] of groups) {
     if (slot < 0) continue;
     ctx.globalAlpha = o.highlight !== null && slot !== o.highlight ? DIMMED_ALPHA : 1;
+    ctx.fillStyle = filled && indices.length ? inkOn(dotColor(art, indices[0]), TEMPLATE_STROKE) : TEMPLATE_STROKE;
     for (const i of indices) {
       const d = art.dots.d[i];
       const label = labelFor(d, slot, 1);

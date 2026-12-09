@@ -106,7 +106,7 @@ export function App() {
   const [view, setView] = useState<ViewMode>('artwork');
   const [compare, setCompare] = useState<CompareMode>('off');
   const [highlight, setHighlight] = useState<number | null>(null);
-  const [templateStyle, setTemplateStyle] = useState<TemplateStyle>('tinted');
+  const [templateStyle, setTemplateStyle] = useState<TemplateStyle>('filled');
   const [dragging, setDragging] = useState(false);
   const [drawer, setDrawer] = useState<DrawerTab | null>(null);
   const [cropping, setCropping] = useState(false);
@@ -234,6 +234,7 @@ export function App() {
                       size="xs"
                       value={templateStyle}
                       data={[
+                        { value: 'filled', label: 'Full color' },
                         { value: 'tinted', label: 'Tinted' },
                         { value: 'colored-outline', label: 'Color outline' },
                         { value: 'plain', label: 'Plain' },

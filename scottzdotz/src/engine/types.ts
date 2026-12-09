@@ -119,4 +119,4 @@ export interface Artwork {
 }
 
 export type RenderMode = 'artwork' | 'template' | 'numbered';
-export type TemplateStyle = 'plain' | 'tinted' | 'colored-outline';
+export type TemplateStyle = 'filled' | 'tinted' | 'colored-outline' | 'plain';

@@ -86,3 +86,6 @@ export function tintHex(hex: string, amount: number): string {
 
 export const isHexColor = (v: unknown): v is string =>
   typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
+
+/** Readable label ink on top of a filled dot: dark on light colors, white on dark ones. */
+export const inkOn = (hex: string, dark: string): string => (hexToOklab(hex).L > 0.62 ? dark : '#ffffff');

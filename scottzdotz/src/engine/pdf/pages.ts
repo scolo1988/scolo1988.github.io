@@ -1,4 +1,4 @@
-import { tintHex } from '../color';
+import { inkOn, tintHex } from '../color';
 import { dotColor } from '../generate';
 import { enlargementFactor, labelFor, slotNumber } from '../labels';
 import { groupBySlot, TEMPLATE_PAPER, TEMPLATE_STROKE, TINT_ALPHA } from '../render-canvas';
@@ -38,7 +38,7 @@ export const DEFAULT_PDF_OPTIONS: PdfOptions = {
   perColorTemplates: false,
   enlargedReference: false,
   numbered: true,
-  templateStyle: 'plain',
+  templateStyle: 'filled',
   outlineMm: 0.2,
   compress: true,
 };
@@ -91,13 +91,15 @@ function drawDots(page: PdfPage, art: Artwork, o: DotPass, scale: number): numbe
     const colored = art.isColor && o.templateStyle !== 'plain';
     page.lineWidth(o.outlineMm / scale);
     page.strokeColor(colored && o.templateStyle === 'colored-outline' ? color : TEMPLATE_STROKE);
-    if (colored && o.templateStyle === 'tinted') page.fillColor(tintHex(color, TINT_ALPHA)).fillAndStroke();
+    if (colored && o.templateStyle === 'filled') page.fillColor(color).fillAndStroke();
+    else if (colored && o.templateStyle === 'tinted') page.fillColor(tintHex(color, TINT_ALPHA)).fillAndStroke();
     else page.stroke();
   }
   if (o.mode === 'template' && o.numbered && art.isColor) {
-    page.fillColor(TEMPLATE_STROKE);
     for (const [slot, indices] of groups) {
       if (slot < 0) continue;
+      const filled = o.templateStyle === 'filled' && indices.length > 0;
+      page.fillColor(filled ? inkOn(dotColor(art, indices[0]), TEMPLATE_STROKE) : TEMPLATE_STROKE);
       for (const i of indices) {
         if (!inWindow(i)) continue;
         const label = labelFor(art.dots.d[i], slot, 1);
