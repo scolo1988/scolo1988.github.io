@@ -1,83 +1,36 @@
 import { Alert, Button, Progress, Stack, Text } from '@mantine/core';
-import { useMemo, useState, type RefObject } from 'react';
-import type { ExportRequest } from '../engine/export';
+import { useMemo } from 'react';
 import { enlargementFactor, unreadableLabelCount } from '../engine/labels';
-import { DEFAULT_PDF_OPTIONS, tilingFor, type PdfOptions } from '../engine/pdf/pages';
+import { tilingFor } from '../engine/pdf/pages';
 import { pngSize } from '../engine/png-dpi';
 import type { Artwork, RenderMode, TemplateStyle } from '../engine/types';
-import type { EngineClient } from '../workers/engine-client';
-import { Choice, PanelTitle, SelectField, SliderField, SwitchField } from './primitives';
+import { Choice, SelectField, SliderField, SwitchField } from './primitives';
+import type { Exporter } from './useExporter';
 
 const DPI_OPTIONS = [150, 300, 600] as const;
 
 interface Props {
   artwork: Artwork;
-  engine: RefObject<EngineClient | null>;
-  outlineMm: number;
+  exporter: Exporter;
   templateStyle: TemplateStyle;
   onTemplateStyle: (s: TemplateStyle) => void;
 }
 
-function download(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
-}
-
-const sizeLabel = (bytes: number) => (bytes > 1e6 ? `${(bytes / 1e6).toFixed(1)} MB` : `${Math.ceil(bytes / 1e3)} KB`);
-
-export function ExportPanel({ artwork, engine, outlineMm, templateStyle, onTemplateStyle }: Props) {
-  const [format, setFormat] = useState<'pdf' | 'png' | 'svg'>('pdf');
-  const [pngMode, setPngMode] = useState<RenderMode>('artwork');
-  const [dpi, setDpi] = useState<number>(300);
-  const [transparent, setTransparent] = useState(false);
-  const [svgStyle, setSvgStyle] = useState<'filled' | 'outlined'>('filled');
-  const [svgNumbers, setSvgNumbers] = useState(false);
-  const [pdf, setPdf] = useState<PdfOptions>(DEFAULT_PDF_OPTIONS);
-  const [progress, setProgress] = useState<{ fraction: number; label: string } | null>(null);
-  const [status, setStatus] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
-
+export function ExportPanel({ artwork, exporter: ex, templateStyle, onTemplateStyle }: Props) {
+  const { format, pdf, dpi, progress, status } = ex;
   const isColor = artwork.isColor;
   const unreadable = useMemo(() => (isColor ? unreadableLabelCount(artwork) : 0), [artwork, isColor]);
   const enlarge = useMemo(() => (unreadable > 0 ? enlargementFactor(artwork) : 1), [artwork, unreadable]);
   const png = pngSize(artwork.layout.widthMm, artwork.layout.heightMm, dpi);
   const tiling = pdf.paper === 'single' ? null : tilingFor(artwork.layout.widthMm, artwork.layout.heightMm, pdf);
-  const setPdfOption = <K extends keyof PdfOptions>(key: K, value: PdfOptions[K]) => setPdf((o) => ({ ...o, [key]: value }));
-  const effectivePngMode: RenderMode = !isColor && pngMode === 'numbered' ? 'template' : pngMode;
+  const setPdfOption = ex.setPdfOption;
+  const effectivePngMode = ex.pngMode;
 
   const showTemplateStyle =
     isColor && ((format === 'png' && effectivePngMode !== 'artwork') || (format === 'pdf' && pdf.content === 'template'));
 
-  const run = async () => {
-    const client = engine.current;
-    if (!client) return;
-    let request: ExportRequest;
-    if (format === 'png') request = { format, mode: effectivePngMode, dpi, transparent, templateStyle, outlineMm };
-    else if (format === 'svg')
-      request = { format, style: svgStyle, numbered: isColor && svgStyle === 'outlined' && svgNumbers, transparent, outlineMm, onlySlot: null };
-    else request = { format, options: { ...pdf, templateStyle, outlineMm, numbered: isColor && pdf.numbered } };
-
-    setStatus(null);
-    setProgress({ fraction: 0, label: 'Starting' });
-    try {
-      const result = await client.export(artwork, request, (fraction, label) => setProgress({ fraction, label }));
-      download(result.blob, result.filename);
-      setStatus({ kind: 'ok', text: `Saved ${result.filename} (${sizeLabel(result.blob.size)}).${result.note ? ` ${result.note}` : ''}` });
-    } catch (err) {
-      setStatus({ kind: 'error', text: err instanceof Error ? err.message : 'Export failed.' });
-    } finally {
-      setProgress(null);
-    }
-  };
-
   return (
     <Stack gap="sm">
-      <PanelTitle>Export</PanelTitle>
       <Choice
         value={format}
         options={[
@@ -85,7 +38,7 @@ export function ExportPanel({ artwork, engine, outlineMm, templateStyle, onTempl
           { value: 'png', label: 'PNG' },
           { value: 'svg', label: 'SVG' },
         ]}
-        onChange={setFormat}
+        onChange={ex.setFormat}
       />
 
       {format === 'png' && (
@@ -98,19 +51,19 @@ export function ExportPanel({ artwork, engine, outlineMm, templateStyle, onTempl
               { value: 'template', label: 'Template' },
               ...(isColor ? [{ value: 'numbered' as const, label: 'Numbered' }] : []),
             ]}
-            onChange={setPngMode}
+            onChange={ex.setPngMode}
           />
           <Choice
             label="Resolution"
             value={dpi}
             options={DPI_OPTIONS.map((d) => ({ value: d, label: `${d} DPI` }))}
-            onChange={setDpi}
+            onChange={ex.setDpi}
           />
           <Text size="xs" c="dimmed" className="tabular">
             {png.width.toLocaleString()} × {png.height.toLocaleString()} px
             {png.reduced && ` · reduced to ${png.dpi} DPI (browser canvas limit); use PDF or SVG for full-size print`}
           </Text>
-          <SwitchField label="Transparent background" checked={transparent} onChange={setTransparent} />
+          <SwitchField label="Transparent background" checked={ex.transparent} onChange={ex.setTransparent} />
         </>
       )}
 
@@ -118,15 +71,15 @@ export function ExportPanel({ artwork, engine, outlineMm, templateStyle, onTempl
         <>
           <Choice
             label="Circles"
-            value={svgStyle}
+            value={ex.svgStyle}
             options={[
               { value: 'filled', label: 'Filled' },
               { value: 'outlined', label: 'Outlined' },
             ]}
-            onChange={setSvgStyle}
+            onChange={ex.setSvgStyle}
           />
-          {isColor && svgStyle === 'outlined' && <SwitchField label="Color numbers" checked={svgNumbers} onChange={setSvgNumbers} />}
-          <SwitchField label="Transparent background" checked={transparent} onChange={setTransparent} />
+          {isColor && ex.svgStyle === 'outlined' && <SwitchField label="Color numbers" checked={ex.svgNumbers} onChange={ex.setSvgNumbers} />}
+          <SwitchField label="Transparent background" checked={ex.transparent} onChange={ex.setTransparent} />
           <Text size="xs" c="dimmed">
             Vector circles in millimetres, grouped by color.
           </Text>
@@ -244,7 +197,7 @@ export function ExportPanel({ artwork, engine, outlineMm, templateStyle, onTempl
           </Text>
         </Stack>
       ) : (
-        <Button onClick={run}>Download {format.toUpperCase()}</Button>
+        <Button onClick={() => void ex.run()}>Download {format.toUpperCase()}</Button>
       )}
 
       {status && (

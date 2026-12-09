@@ -1,7 +1,6 @@
-import { Accordion, Button, FileButton, Group, SimpleGrid, Stack, Text, UnstyledButton } from '@mantine/core';
+import { Accordion, Button, SimpleGrid, Stack, Text, UnstyledButton } from '@mantine/core';
 import { activeSizeMode, isColorMode } from '../engine/generate';
 import type { ColorMode, Settings, SizeMode } from '../engine/types';
-import { ACCEPTED_TYPES } from '../state/image';
 import {
   COLOR_MODES,
   DIFFICULTIES,
@@ -30,14 +29,11 @@ interface Props {
   settings: Settings;
   update: Update;
   imageSize: ImageSize | null;
-  imageName: string | null;
-  onFile: (file: File) => void;
-  onSample: () => void;
 }
 
-const DEFAULT_OPEN = ['image', 'color', 'canvas', 'difficulty'];
+const DEFAULT_OPEN = ['color', 'difficulty'];
 
-export function SettingsPanel({ settings, update, imageSize, imageName, onFile, onSample }: Props) {
+export function SettingsPanel({ settings, update, imageSize }: Props) {
   const { canvas, dots, adjust, color } = settings;
   const isColor = isColorMode(color.mode);
   const sizeMode = activeSizeMode(settings);
@@ -58,33 +54,6 @@ export function SettingsPanel({ settings, update, imageSize, imageName, onFile, 
 
   return (
     <Accordion multiple defaultValue={DEFAULT_OPEN} variant="default" chevronPosition="right">
-      <Accordion.Item value="image">
-        <Accordion.Control>Image</Accordion.Control>
-        <Accordion.Panel>
-          <Stack gap="xs">
-            <Text size="xs" c="dimmed" truncate="end" title={imageName ?? undefined}>
-              {imageName ?? 'No image'}
-              {imageSize && ` · ${imageSize.width}×${imageSize.height}px working copy`}
-            </Text>
-            <Group gap="xs" grow>
-              <FileButton onChange={(f) => f && onFile(f)} accept={ACCEPTED_TYPES.join(',')}>
-                {(props) => (
-                  <Button size="xs" {...props}>
-                    Upload photo
-                  </Button>
-                )}
-              </FileButton>
-              <Button size="xs" variant="default" onClick={onSample}>
-                Use sample
-              </Button>
-            </Group>
-            <Text size="xs" c="dimmed">
-              PNG, JPG or WebP. You can also drop a file anywhere.
-            </Text>
-          </Stack>
-        </Accordion.Panel>
-      </Accordion.Item>
-
       <Accordion.Item value="color">
         <Accordion.Control>Color mode</Accordion.Control>
         <Accordion.Panel>

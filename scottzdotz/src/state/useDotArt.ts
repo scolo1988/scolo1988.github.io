@@ -4,7 +4,7 @@ import { computeStats } from '../engine/stats';
 import type { Artwork, Settings } from '../engine/types';
 import { EngineClient } from '../workers/engine-client';
 import { historyReducer, initHistory } from './history';
-import { imageToCanvas, loadImageFile, sampleImage, type LoadedImage } from './image';
+import { cropImage, imageToCanvas, loadImageFile, sampleImage, type Crop, type LoadedImage } from './image';
 import {
   DEFAULT_SETTINGS,
   loadSettings,
@@ -37,9 +37,7 @@ export function useDotArt() {
   const imageSize = useMemo(() => (image ? { width: image.working.width, height: image.working.height } : null), [image]);
 
   useEffect(() => {
-    const sample = sampleImage();
-    dispatch({ type: 'replace', next: syncToImage(loadSettings(), { width: sample.working.width, height: sample.working.height }) });
-    setImage(sample);
+    dispatch({ type: 'replace', next: loadSettings() });
     setReady(true);
     engine.current = new EngineClient();
     return () => engine.current?.dispose();
@@ -99,13 +97,21 @@ export function useDotArt() {
   );
 
   const applyImage = useCallback(
-    (next: LoadedImage) => {
+    (next: LoadedImage, key = 'image') => {
       const size = { width: next.working.width, height: next.working.height };
       const synced = syncToImage(settings, size);
-      dispatch({ type: 'set', key: 'image', at: Date.now(), next: { ...synced, color: { ...synced.color, paletteOverrides: {} } } });
+      dispatch({ type: 'set', key, at: Date.now(), next: { ...synced, color: { ...synced.color, paletteOverrides: {} } } });
       setImage(next);
     },
     [settings],
+  );
+
+  /** Re-cut the current upload; null restores the full frame. */
+  const applyCrop = useCallback(
+    (crop: Crop | null) => {
+      if (image) applyImage(cropImage(image, crop), 'crop');
+    },
+    [image, applyImage],
   );
 
   const loadFile = useCallback(
@@ -141,6 +147,7 @@ export function useDotArt() {
     lastMs,
     loadFile,
     loadSample,
+    applyCrop,
     reset,
     undo: () => dispatch({ type: 'undo' }),
     redo: () => dispatch({ type: 'redo' }),
