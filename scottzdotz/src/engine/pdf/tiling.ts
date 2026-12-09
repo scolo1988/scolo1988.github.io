@@ -1,8 +1,10 @@
-export type Paper = 'letter' | 'a4' | 'single';
+export type Paper = 'letter' | 'a4' | 'legal' | 'folio' | 'single';
 
 export const PAPER_SIZES = {
   letter: { w: 215.9, h: 279.4, label: 'US Letter' },
   a4: { w: 210, h: 297, label: 'A4' },
+  legal: { w: 215.9, h: 355.6, label: 'US Legal' },
+  folio: { w: 215.9, h: 330.2, label: '8.5 × 13 in' },
 } as const;
 
 export interface Tile {

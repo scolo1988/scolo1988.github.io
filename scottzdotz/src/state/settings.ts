@@ -1,19 +1,23 @@
 import { isHexColor } from '../engine/color';
 import { computeLayout } from '../engine/layout';
-import { estimateDotCount, MIN_SPACING_MM, solveSpacing } from '../engine/sizing';
+import { estimateDotCount, MIN_SPACING_MM } from '../engine/sizing';
 import type { ColorMode, DifficultyId, GridType, Settings, Unit } from '../engine/types';
 
-export const SETTINGS_STORAGE_KEY = 'dot-art:settings:v1';
-export const MAX_TARGET_DOTS = 150_000;
-export const MIN_TARGET_DOTS = 100;
+export const SETTINGS_STORAGE_KEY = 'dot-art:settings:v2';
 export const MIN_CANVAS_MM = 10;
+export const MM_PER_INCH = 25.4;
+/** Density bounds: 0.5 mm spacing is the engine floor. */
+export const MIN_DPI = 0.5;
+export const MAX_DPI = MM_PER_INCH / MIN_SPACING_MM;
+
+export const dpiToSpacing = (dpi: number) => MM_PER_INCH / dpi;
+export const spacingToDpi = (spacingMm: number) => MM_PER_INCH / spacingMm;
 
 export const DEFAULT_SETTINGS: Settings = {
-  canvas: { widthMm: 600, heightMm: 800, unit: 'mm', lockAspect: true, fit: 'fill', cropX: 0.5, cropY: 0.5, marginMm: 0 },
+  canvas: { widthMm: 215.9, heightMm: 279.4, unit: 'in', lockAspect: false, fit: 'fill', cropX: 0.5, cropY: 0.5, marginMm: 0 },
   dots: {
-    difficulty: 'custom',
-    targetDotCount: 19200,
-    spacingMm: 5,
+    difficulty: 'standard',
+    spacingMm: dpiToSpacing(4),
     gridType: 'square',
     rotationDeg: 45,
     maxDiameterRatio: 0.94,
@@ -37,15 +41,40 @@ export const COLOR_MODES: { value: ColorMode; label: string }[] = [
   { value: 32, label: '32' },
 ];
 
-export const DIFFICULTIES: { id: Exclude<DifficultyId, 'custom'>; label: string; targetDotCount: number }[] = [
-  { id: 'beginner', label: 'Beginner', targetDotCount: 2_500 },
-  { id: 'easy', label: 'Easy', targetDotCount: 5_000 },
-  { id: 'standard', label: 'Standard', targetDotCount: 10_000 },
-  { id: 'detailed', label: 'Detailed', targetDotCount: 20_000 },
-  { id: 'advanced', label: 'Advanced', targetDotCount: 35_000 },
-  { id: 'ultra', label: 'Ultra', targetDotCount: 50_000 },
-  { id: 'extreme', label: 'Extreme', targetDotCount: 100_000 },
+/** Dot density presets, in dots per inch along a row. Same density at any canvas size. */
+export const DIFFICULTIES: { id: Exclude<DifficultyId, 'custom'>; label: string; dotsPerInch: number }[] = [
+  { id: 'beginner', label: 'Beginner', dotsPerInch: 2 },
+  { id: 'easy', label: 'Easy', dotsPerInch: 3 },
+  { id: 'standard', label: 'Standard', dotsPerInch: 4 },
+  { id: 'detailed', label: 'Detailed', dotsPerInch: 5 },
+  { id: 'advanced', label: 'Advanced', dotsPerInch: 6 },
+  { id: 'ultra', label: 'Ultra', dotsPerInch: 8 },
+  { id: 'extreme', label: 'Extreme', dotsPerInch: 10 },
 ];
+
+/** Standard print sizes, portrait (w ≤ h), in mm. */
+export const SIZE_PRESETS: { id: string; label: string; w: number; h: number }[] = [
+  { id: 'letter', label: 'Letter · 8.5 × 11 in', w: 215.9, h: 279.4 },
+  { id: 'folio', label: 'Folio · 8.5 × 13 in', w: 215.9, h: 330.2 },
+  { id: 'legal', label: 'Legal · 8.5 × 14 in', w: 215.9, h: 355.6 },
+  { id: 'tabloid', label: 'Tabloid · 11 × 17 in', w: 279.4, h: 431.8 },
+  { id: '5x7', label: '5 × 7 in', w: 127, h: 177.8 },
+  { id: '8x10', label: '8 × 10 in', w: 203.2, h: 254 },
+  { id: '11x14', label: '11 × 14 in', w: 279.4, h: 355.6 },
+  { id: '12x12', label: '12 × 12 in', w: 304.8, h: 304.8 },
+  { id: '16x20', label: '16 × 20 in', w: 406.4, h: 508 },
+  { id: '18x24', label: '18 × 24 in', w: 457.2, h: 609.6 },
+  { id: '24x36', label: '24 × 36 in', w: 609.6, h: 914.4 },
+  { id: 'a5', label: 'A5 · 148 × 210 mm', w: 148, h: 210 },
+  { id: 'a4', label: 'A4 · 210 × 297 mm', w: 210, h: 297 },
+  { id: 'a3', label: 'A3 · 297 × 420 mm', w: 297, h: 420 },
+];
+
+const near = (a: number, b: number) => Math.abs(a - b) < 0.6;
+
+/** The preset matching this canvas in either orientation, if any. */
+export const matchPreset = (widthMm: number, heightMm: number) =>
+  SIZE_PRESETS.find((p) => (near(p.w, widthMm) && near(p.h, heightMm)) || (near(p.h, widthMm) && near(p.w, heightMm))) ?? null;
 
 // ---------- schema validation ----------
 
@@ -81,7 +110,6 @@ export function sanitizeSettings(input: unknown): Settings {
     },
     dots: {
       difficulty: oneOf<DifficultyId>(d.difficulty, [...DIFFICULTIES.map((x) => x.id), 'custom'], D.dots.difficulty),
-      targetDotCount: Math.round(num(d.targetDotCount, D.dots.targetDotCount, MIN_TARGET_DOTS, MAX_TARGET_DOTS)),
       spacingMm: num(d.spacingMm, D.dots.spacingMm, MIN_SPACING_MM, 1_000),
       gridType: oneOf<GridType>(d.gridType, ['square', 'diagonal', 'staggered'], D.dots.gridType),
       rotationDeg: num(d.rotationDeg, D.dots.rotationDeg, 0, 90),
@@ -139,43 +167,25 @@ export interface ImageSize {
 
 const region = (s: Settings, img: ImageSize | null) => computeLayout(s.canvas, img?.width ?? 0, img?.height ?? 0).region;
 
-export function solvedSpacing(s: Settings, img: ImageSize | null): number {
-  const r = region(s, img);
-  const raw = solveSpacing(r.w, r.h, s.dots.targetDotCount, s.dots.gridType, s.dots.maxDiameterRatio);
-  return Math.max(MIN_SPACING_MM, Math.round(raw * 100) / 100);
-}
-
 export function estimatedDots(s: Settings, img: ImageSize | null): number {
   const r = region(s, img);
   return Math.round(estimateDotCount(r.w, r.h, s.dots.spacingMm, s.dots.gridType, s.dots.maxDiameterRatio));
 }
 
-/** Re-solve spacing from the target count unless difficulty is Custom. */
-export const resolveSpacing = (s: Settings, img: ImageSize | null): Settings =>
-  s.dots.difficulty === 'custom' ? s : { ...s, dots: { ...s.dots, spacingMm: solvedSpacing(s, img) } };
-
-export function setDifficulty(s: Settings, id: DifficultyId, img: ImageSize | null): Settings {
+export function setDifficulty(s: Settings, id: DifficultyId): Settings {
   const preset = DIFFICULTIES.find((d) => d.id === id);
   if (!preset) return { ...s, dots: { ...s.dots, difficulty: 'custom' } };
-  return resolveSpacing({ ...s, dots: { ...s.dots, difficulty: id, targetDotCount: preset.targetDotCount } }, img);
+  return { ...s, dots: { ...s.dots, difficulty: id, spacingMm: dpiToSpacing(preset.dotsPerInch) } };
 }
 
-export function setTargetCount(s: Settings, count: number, img: ImageSize | null): Settings {
-  const target = Math.max(MIN_TARGET_DOTS, Math.min(MAX_TARGET_DOTS, Math.round(count)));
-  const next = { ...s, dots: { ...s.dots, targetDotCount: target, difficulty: 'custom' as const } };
-  return { ...next, dots: { ...next.dots, spacingMm: solvedSpacing(next, img) } };
+/** Custom density; snaps back to a preset when it matches one. */
+export function setDotsPerInch(s: Settings, dpi: number): Settings {
+  const d = Math.min(MAX_DPI, Math.max(MIN_DPI, dpi));
+  const preset = DIFFICULTIES.find((p) => Math.abs(p.dotsPerInch - d) < 1e-6);
+  return { ...s, dots: { ...s.dots, difficulty: preset?.id ?? 'custom', spacingMm: dpiToSpacing(d) } };
 }
 
-export function setSpacing(s: Settings, spacingMm: number, img: ImageSize | null): Settings {
-  const next = { ...s, dots: { ...s.dots, spacingMm: Math.max(MIN_SPACING_MM, spacingMm), difficulty: 'custom' as const } };
-  return { ...next, dots: { ...next.dots, targetDotCount: estimatedDots(next, img) } };
-}
-
-export const setGrid = (s: Settings, gridType: GridType, img: ImageSize | null): Settings =>
-  resolveSpacing({ ...s, dots: { ...s.dots, gridType } }, img);
-
-export const setMaxRatio = (s: Settings, maxDiameterRatio: number, img: ImageSize | null): Settings =>
-  resolveSpacing({ ...s, dots: { ...s.dots, maxDiameterRatio } }, img);
+export const setSpacing = (s: Settings, spacingMm: number): Settings => setDotsPerInch(s, spacingToDpi(Math.max(MIN_SPACING_MM, spacingMm)));
 
 const round1 = (v: number) => Math.round(v * 10) / 10;
 
@@ -193,12 +203,30 @@ export function setCanvasSize(
     if (size.widthMm !== undefined) h = w - m2 > 0 ? round1((w - m2) / ratio + m2) : round1(w / ratio);
     else if (size.heightMm !== undefined) w = h - m2 > 0 ? round1((h - m2) * ratio + m2) : round1(h * ratio);
   }
-  return resolveSpacing({ ...s, canvas: { ...s.canvas, widthMm: w, heightMm: h } }, img);
+  return { ...s, canvas: { ...s.canvas, widthMm: w, heightMm: h } };
 }
 
-/** After an image change: follow its proportions if locked, then re-solve spacing. */
-export const syncToImage = (s: Settings, img: ImageSize | null): Settings =>
-  s.canvas.lockAspect ? setCanvasSize(s, { widthMm: s.canvas.widthMm }, img) : resolveSpacing(s, img);
+/** Pick a standard size; unlocks the aspect so the photo fills (and trims to) the sheet. */
+export function setSizePreset(s: Settings, id: string, img: ImageSize | null): Settings {
+  const p = SIZE_PRESETS.find((x) => x.id === id);
+  if (!p) return s;
+  const landscape = img ? img.width > img.height : s.canvas.widthMm > s.canvas.heightMm;
+  const [w, h] = landscape ? [p.h, p.w] : [p.w, p.h];
+  return { ...s, canvas: { ...s.canvas, lockAspect: false, widthMm: w, heightMm: h } };
+}
+
+export const swapOrientation = (s: Settings): Settings => ({
+  ...s,
+  canvas: { ...s.canvas, lockAspect: false, widthMm: s.canvas.heightMm, heightMm: s.canvas.widthMm },
+});
+
+/** After an image change: follow its proportions if locked; turn a standard sheet to match its orientation. */
+export function syncToImage(s: Settings, img: ImageSize | null): Settings {
+  if (s.canvas.lockAspect) return setCanvasSize(s, { widthMm: s.canvas.widthMm }, img);
+  const { widthMm: w, heightMm: h } = s.canvas;
+  if (img && matchPreset(w, h) && w !== h && img.width !== img.height && w > h !== img.width > img.height) return swapOrientation(s);
+  return s;
+}
 
 export function setLockAspect(s: Settings, lockAspect: boolean, img: ImageSize | null): Settings {
   const next = { ...s, canvas: { ...s.canvas, lockAspect } };
@@ -211,3 +239,13 @@ export const setMargin = (s: Settings, marginMm: number, img: ImageSize | null):
 /** Defaults, keeping the chosen unit, fitted to the current image. */
 export const resetSettings = (unit: Unit, img: ImageSize | null): Settings =>
   syncToImage({ ...DEFAULT_SETTINGS, canvas: { ...DEFAULT_SETTINGS.canvas, unit }, color: { ...DEFAULT_SETTINGS.color, paletteOverrides: {} } }, img);
+
+/** "Letter (8.5 × 11 in)" for standard sizes, otherwise "8.27 × 11.69 in". */
+export function sizeLabel(widthMm: number, heightMm: number): string {
+  const p = matchPreset(widthMm, heightMm);
+  const inches = (mm: number) => Number((mm / MM_PER_INCH).toFixed(2));
+  const dims = `${inches(widthMm)} × ${inches(heightMm)} in`;
+  if (!p) return dims;
+  const name = p.label.split(' · ')[0];
+  return name.includes('×') ? `${dims}` : `${name} (${p.id.startsWith('a') ? `${Math.round(widthMm)} × ${Math.round(heightMm)} mm` : dims})`;
+}

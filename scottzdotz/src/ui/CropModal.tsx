@@ -86,7 +86,7 @@ export function CropModal({ opened, image, canvasAspect, onClose, onApply }: Pro
         onChange={chooseAspect}
         data={[
           { value: 'free', label: 'Free' },
-          { value: 'canvas', label: 'Canvas' },
+          { value: 'canvas', label: 'Paper' },
           { value: '1:1', label: '1:1' },
           { value: '3:4', label: '3:4' },
           { value: '4:3', label: '4:3' },

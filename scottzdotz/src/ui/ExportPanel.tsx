@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import { enlargementFactor, unreadableLabelCount } from '../engine/labels';
 import { tilingFor } from '../engine/pdf/pages';
 import { pngSize } from '../engine/png-dpi';
+import { sizeLabel } from '../state/settings';
 import type { Artwork, RenderMode, TemplateStyle } from '../engine/types';
 import { Choice, SelectField, SliderField, SwitchField } from './primitives';
 import type { Exporter } from './useExporter';
@@ -22,6 +23,7 @@ export function ExportPanel({ artwork, exporter: ex, templateStyle, onTemplateSt
   const unreadable = useMemo(() => (isColor ? unreadableLabelCount(artwork) : 0), [artwork, isColor]);
   const enlarge = useMemo(() => (unreadable > 0 ? enlargementFactor(artwork) : 1), [artwork, unreadable]);
   const png = pngSize(artwork.layout.widthMm, artwork.layout.heightMm, dpi);
+  const sheetLabel = sizeLabel(artwork.layout.widthMm, artwork.layout.heightMm);
   const tiling = pdf.paper === 'single' ? null : tilingFor(artwork.layout.widthMm, artwork.layout.heightMm, pdf);
   const setPdfOption = ex.setPdfOption;
   const effectivePngMode = ex.pngMode;
@@ -54,14 +56,14 @@ export function ExportPanel({ artwork, exporter: ex, templateStyle, onTemplateSt
             onChange={ex.setPngMode}
           />
           <Choice
-            label="Resolution"
+            label="Resolution (pixels per inch)"
             value={dpi}
-            options={DPI_OPTIONS.map((d) => ({ value: d, label: `${d} DPI` }))}
+            options={DPI_OPTIONS.map((d) => ({ value: d, label: `${d} ppi` }))}
             onChange={ex.setDpi}
           />
           <Text size="xs" c="dimmed" className="tabular">
             {png.width.toLocaleString()} × {png.height.toLocaleString()} px
-            {png.reduced && ` · reduced to ${png.dpi} DPI (browser canvas limit); use PDF or SVG for full-size print`}
+            {png.reduced && ` · reduced to ${png.dpi} ppi (browser canvas limit); use PDF or SVG for full-size print`}
           </Text>
           <SwitchField label="Transparent background" checked={ex.transparent} onChange={ex.setTransparent} />
         </>
@@ -98,13 +100,15 @@ export function ExportPanel({ artwork, exporter: ex, templateStyle, onTemplateSt
             onChange={(v) => setPdfOption('content', v)}
           />
           <SelectField
-            label="Paper"
-            tip="Letter and A4 split the artwork across pages at actual size. Single page makes one sheet the size of the canvas for large-format printers."
+            label="Pages"
+            tip="One sheet prints the whole canvas on a single page of exactly that size. Tiled splits a big canvas across smaller sheets at actual size, to trim and tape together."
             value={pdf.paper}
             options={[
-              { value: 'letter', label: 'US Letter (tiled)' },
-              { value: 'a4', label: 'A4 (tiled)' },
-              { value: 'single', label: 'Single large page' },
+              { value: 'single', label: `One ${sheetLabel} sheet` },
+              { value: 'letter', label: 'Tiled on Letter (8.5 × 11)' },
+              { value: 'folio', label: 'Tiled on 8.5 × 13' },
+              { value: 'legal', label: 'Tiled on Legal (8.5 × 14)' },
+              { value: 'a4', label: 'Tiled on A4' },
             ]}
             onChange={(v) => setPdfOption('paper', v)}
           />

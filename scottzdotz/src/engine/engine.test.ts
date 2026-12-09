@@ -12,7 +12,7 @@ import { computeStats } from './stats';
 import { crc32, injectPhys, physChunk, pngSize } from './png-dpi';
 import { dotDiameter, estimateDotCount, snapToLevels, solveSpacing, type SizeParams } from './sizing';
 import type { GridType, RGBAImage } from './types';
-import { DEFAULT_SETTINGS, DIFFICULTIES, sanitizeSettings } from '../state/settings';
+import { DEFAULT_SETTINGS, sanitizeSettings } from '../state/settings';
 import { historyReducer, initHistory } from '../state/history';
 
 const region = { x: 0, y: 0, w: 100, h: 100 };
@@ -62,8 +62,8 @@ describe('grid', () => {
 describe('spacing solver', () => {
   const grids: GridType[] = ['square', 'diagonal', 'staggered'];
   for (const grid of grids) {
-    for (const { label, targetDotCount } of DIFFICULTIES) {
-      it(`${grid} · ${label}: actual grid within ±5% of ${targetDotCount}`, () => {
+    for (const targetDotCount of [2_500, 10_000, 35_000, 100_000]) {
+      it(`${grid}: actual grid within ±5% of ${targetDotCount}`, () => {
         const ratio = DEFAULT_SETTINGS.dots.maxDiameterRatio;
         const s = solveSpacing(600, 800, targetDotCount, grid, ratio);
         const neighbor = grid === 'diagonal' ? s * Math.SQRT2 : s;
@@ -240,9 +240,17 @@ describe('pdf writer', () => {
     const art = generate({ ...DEFAULT_SETTINGS, color: { ...DEFAULT_SETTINGS.color, mode: 4 } }, img, 'k');
     const stats = computeStats(art);
     const tiles = bestTiling(art.layout.widthMm, art.layout.heightMm, 'letter', 10, 10).tiles.length;
-    const pages = buildPdfPages(art, stats, DEFAULT_PDF_OPTIONS);
+    const pages = buildPdfPages(art, stats, { ...DEFAULT_PDF_OPTIONS, paper: 'letter' });
     expect(pages).toHaveLength(2 + tiles); // cover + reference + tiles
     expect(pages[2].content).toContain('Print at 100% \\(actual size\\)');
+  });
+
+  it('prints a standard-size canvas on one sheet of that size by default', () => {
+    const letter = { ...DEFAULT_SETTINGS, canvas: { ...DEFAULT_SETTINGS.canvas, widthMm: 215.9, heightMm: 330.2 } };
+    const art = generate({ ...letter, color: { ...letter.color, mode: 4 } }, testImage(), 'k');
+    const pages = buildPdfPages(art, computeStats(art), DEFAULT_PDF_OPTIONS);
+    expect(pages).toHaveLength(3); // cover + reference + the sheet
+    for (const p of pages) expect([p.widthMm, p.heightMm]).toEqual([215.9, 330.2]);
   });
 
   it('fills template dots with their colors, numbers in readable ink', () => {
@@ -298,7 +306,7 @@ describe('settings + history', () => {
   it('sanitizes bad input field by field', () => {
     const s = sanitizeSettings({ canvas: { widthMm: -5, unit: 'ft' }, dots: { gridType: 'hex', rotationDeg: 400 }, color: { mode: 7, foreground: 'red', paletteOverrides: { 2: '#ABCDEF', x: '#000000' } } });
     expect(s.canvas.widthMm).toBe(10);
-    expect(s.canvas.unit).toBe('mm');
+    expect(s.canvas.unit).toBe(DEFAULT_SETTINGS.canvas.unit);
     expect(s.dots.gridType).toBe('square');
     expect(s.dots.rotationDeg).toBe(90);
     expect(s.color.mode).toBe('bw');

@@ -6,18 +6,22 @@ import {
   DIFFICULTIES,
   estimatedDots,
   fromUnit,
-  MAX_TARGET_DOTS,
+  matchPreset,
+  MAX_DPI,
   MIN_CANVAS_MM,
-  MIN_TARGET_DOTS,
+  MIN_DPI,
   roundTo,
   setCanvasSize,
   setDifficulty,
-  setGrid,
+  setDotsPerInch,
   setLockAspect,
   setMargin,
-  setMaxRatio,
+  setSizePreset,
   setSpacing,
-  setTargetCount,
+  SIZE_PRESETS,
+  dpiToSpacing,
+  spacingToDpi,
+  swapOrientation,
   toUnit,
   unitDecimals,
   type ImageSize,
@@ -31,7 +35,7 @@ interface Props {
   imageSize: ImageSize | null;
 }
 
-const DEFAULT_OPEN = ['color', 'difficulty'];
+const DEFAULT_OPEN = ['color', 'canvas', 'difficulty'];
 
 export function SettingsPanel({ settings, update, imageSize }: Props) {
   const { canvas, dots, adjust, color } = settings;
@@ -40,6 +44,10 @@ export function SettingsPanel({ settings, update, imageSize }: Props) {
   const unit = canvas.unit;
   const decimals = unitDecimals[unit];
   const shown = (mm: number) => roundTo(toUnit(mm, unit), decimals);
+  const preset = matchPreset(canvas.widthMm, canvas.heightMm);
+  const landscape = canvas.widthMm > canvas.heightMm;
+  const dpi = spacingToDpi(dots.spacingMm);
+  const dotsAt = (spacingMm: number) => estimatedDots({ ...settings, dots: { ...dots, spacingMm } }, imageSize);
 
   const patchDots = (key: string, patch: Partial<Settings['dots']>) =>
     update(key, (s) => ({ ...s, dots: { ...s.dots, ...patch } }));
@@ -103,9 +111,27 @@ export function SettingsPanel({ settings, update, imageSize }: Props) {
       </Accordion.Item>
 
       <Accordion.Item value="canvas">
-        <Accordion.Control>Canvas size</Accordion.Control>
+        <Accordion.Control>Size</Accordion.Control>
         <Accordion.Panel>
           <Stack gap="sm">
+            <SelectField
+              label="Paper / canvas size"
+              tip="Standard sizes print 1:1 on that sheet. The photo fills the sheet; use Crop to choose what's kept."
+              value={preset?.id ?? 'custom'}
+              options={[...SIZE_PRESETS.map((p) => ({ value: p.id, label: p.label })), { value: 'custom', label: 'Custom size' }]}
+              onChange={(id) => id !== 'custom' && update('size', (s) => setSizePreset(s, id, imageSize))}
+            />
+            {canvas.widthMm !== canvas.heightMm && (
+              <Choice
+                label="Orientation"
+                value={landscape ? 'landscape' : 'portrait'}
+                options={[
+                  { value: 'portrait', label: 'Portrait' },
+                  { value: 'landscape', label: 'Landscape' },
+                ]}
+                onChange={(o) => (o === 'landscape') !== landscape && update('orientation', swapOrientation)}
+              />
+            )}
             <Choice
               label="Units"
               value={unit}
@@ -135,7 +161,7 @@ export function SettingsPanel({ settings, update, imageSize }: Props) {
               />
             </SimpleGrid>
             <SwitchField
-              label="Lock to image proportions"
+              label="Custom: match photo proportions"
               checked={canvas.lockAspect}
               onChange={(v) => update('lockAspect', (s) => setLockAspect(s, v, imageSize))}
             />
@@ -171,13 +197,13 @@ export function SettingsPanel({ settings, update, imageSize }: Props) {
                   className="difficulty"
                   data-active={dots.difficulty === d.id || undefined}
                   aria-pressed={dots.difficulty === d.id}
-                  onClick={() => update('difficulty', (s) => setDifficulty(s, d.id, imageSize))}
+                  onClick={() => update('difficulty', (s) => setDifficulty(s, d.id))}
                 >
                   <Text size="xs" fw={dots.difficulty === d.id ? 700 : 500}>
-                    {d.label}
+                    {d.label} · {d.dotsPerInch}/in
                   </Text>
                   <Text size="xs" c="dimmed" className="tabular">
-                    {d.targetDotCount.toLocaleString()} dots
+                    ≈{dotsAt(dpiToSpacing(d.dotsPerInch)).toLocaleString()} dots
                   </Text>
                 </UnstyledButton>
               ))}
@@ -186,21 +212,22 @@ export function SettingsPanel({ settings, update, imageSize }: Props) {
                   Custom
                 </Text>
                 <Text size="xs" c="dimmed">
-                  {MIN_TARGET_DOTS}–{MAX_TARGET_DOTS.toLocaleString()}
+                  any density below
                 </Text>
               </div>
             </SimpleGrid>
             <CommitNumber
-              label="Target dot count"
-              tip="Spacing is calculated so the canvas holds about this many dots. Color count is set separately."
-              value={dots.targetDotCount}
-              min={MIN_TARGET_DOTS}
-              max={MAX_TARGET_DOTS}
-              decimals={0}
-              onCommit={(v) => update('target', (s) => setTargetCount(s, v, imageSize))}
+              label="Dots per inch"
+              tip="How many dots fit along one inch of a row. Density stays the same whatever the paper size, so bigger sheets get more dots."
+              value={roundTo(dpi, 2)}
+              min={MIN_DPI}
+              max={roundTo(MAX_DPI, 1)}
+              decimals={2}
+              suffix="/in"
+              onCommit={(v) => update('dpi', (s) => setDotsPerInch(s, v))}
             />
             <Text size="xs" c="dimmed" className="tabular">
-              Spacing {shown(dots.spacingMm)} {unit} · ≈{estimatedDots(settings, imageSize).toLocaleString()} grid points
+              Dots {shown(dots.spacingMm)} {unit} apart · ≈{estimatedDots(settings, imageSize).toLocaleString()} dots on this canvas
             </Text>
           </Stack>
         </Accordion.Panel>
@@ -250,12 +277,12 @@ export function SettingsPanel({ settings, update, imageSize }: Props) {
           <Stack gap="sm">
             <CommitNumber
               label="Dot spacing"
-              tip="Distance between grid rows/columns. Changing this switches difficulty to Custom."
+              tip="Distance between grid rows/columns: the same setting as dots per inch, in your units."
               value={shown(dots.spacingMm)}
               min={shown(0.5)}
               decimals={decimals + 1}
               suffix={unit}
-              onCommit={(v) => update('spacing', (s) => setSpacing(s, fromUnit(v, unit), imageSize))}
+              onCommit={(v) => update('spacing', (s) => setSpacing(s, fromUnit(v, unit)))}
             />
             <SelectField
               label="Grid"
@@ -266,7 +293,7 @@ export function SettingsPanel({ settings, update, imageSize }: Props) {
                 { value: 'diagonal', label: 'Diagonal' },
                 { value: 'staggered', label: 'Staggered (hex)' },
               ]}
-              onChange={(g) => update('grid', (s) => setGrid(s, g, imageSize))}
+              onChange={(gridType) => patchDots('grid', { gridType })}
             />
             <SliderField label="Grid rotation" value={dots.rotationDeg} min={0} max={90} step={1} format={(v) => `${v}°`} onChange={(rotationDeg) => patchDots('rotation', { rotationDeg })} />
             <SliderField
@@ -277,7 +304,7 @@ export function SettingsPanel({ settings, update, imageSize }: Props) {
               max={0.99}
               step={0.01}
               format={percent}
-              onChange={(r) => update('maxRatio', (s) => setMaxRatio(s, r, imageSize))}
+              onChange={(maxDiameterRatio) => patchDots('maxRatio', { maxDiameterRatio })}
             />
             {!isColor && (
               <Choice<SizeMode>

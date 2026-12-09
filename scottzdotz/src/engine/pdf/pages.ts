@@ -27,7 +27,7 @@ export interface PdfOptions {
 
 export const DEFAULT_PDF_OPTIONS: PdfOptions = {
   content: 'template',
-  paper: 'letter',
+  paper: 'single',
   marginMm: 10,
   overlapMm: 10,
   alignmentMarks: true,
@@ -147,7 +147,13 @@ function drawLegend(page: PdfPage, art: Artwork, stats: ArtStats, x: number, y: 
   return y + Math.min(stats.perColor.length, perCol) * rowH;
 }
 
-const sheetSize = (paper: Paper) => PAPER_SIZES[paper === 'single' ? 'a4' : paper];
+/** Size for the cover, reference and legend pages: the canvas sheet itself, unless it's poster-sized. */
+const sheetSize = (paper: Paper, art: Artwork) => {
+  if (paper !== 'single') return PAPER_SIZES[paper];
+  const { widthMm: w, heightMm: h } = art.layout;
+  if (Math.max(w, h) > 432 || Math.min(w, h) < 120) return PAPER_SIZES.letter;
+  return { w: Math.min(w, h), h: Math.max(w, h) };
+};
 
 function summaryLines(s: ArtStats): string[] {
   const f = (v: number) => v.toFixed(1);
@@ -160,7 +166,7 @@ function summaryLines(s: ArtStats): string[] {
 }
 
 function coverPage(art: Artwork, stats: ArtStats, paper: Paper, title: string): PageContent {
-  const { w, h } = sheetSize(paper);
+  const { w, h } = sheetSize(paper, art);
   const page = new PdfPage(w, h);
   const m = 15;
   page.fillColor(TITLE).text(title, m, m + 6, 8, 'left', true);
@@ -178,7 +184,7 @@ function coverPage(art: Artwork, stats: ArtStats, paper: Paper, title: string): 
 }
 
 function referencePage(art: Artwork, paper: Paper): PageContent {
-  const { w, h } = sheetSize(paper);
+  const { w, h } = sheetSize(paper, art);
   const page = new PdfPage(w, h);
   const m = 15;
   page.fillColor(TITLE).text('Finished artwork reference', m, m + 5, 6, 'left', true);
@@ -188,7 +194,7 @@ function referencePage(art: Artwork, paper: Paper): PageContent {
 }
 
 function legendPage(art: Artwork, stats: ArtStats, paper: Paper): PageContent {
-  const { w, h } = sheetSize(paper);
+  const { w, h } = sheetSize(paper, art);
   const page = new PdfPage(w, h);
   const m = 15;
   page.fillColor(TITLE).text('Color legend', m, m + 5, 6, 'left', true);

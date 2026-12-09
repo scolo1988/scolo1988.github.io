@@ -27,7 +27,6 @@ export interface CanvasSettings {
 
 export interface DotSettings {
   difficulty: DifficultyId;
-  targetDotCount: number;
   spacingMm: number;
   gridType: GridType;
   rotationDeg: number;

@@ -57,7 +57,7 @@ export async function runExport(
     progress(0.05, 'Laying out pages');
     const bytes = await buildPdf(art, computeStats(art), req.options, (f) => progress(f, 'Writing PDF'));
     const variant = req.options.content === 'template' ? 'template' : 'artwork';
-    const paper = req.options.paper === 'single' ? 'large-format' : req.options.paper;
+    const paper = req.options.paper === 'single' ? 'actual-size' : `tiled-${req.options.paper}`;
     return { blob: new Blob([bytes as BlobPart], { type: 'application/pdf' }), filename: `${base}-${variant}-${paper}.pdf` };
   }
 

@@ -26,7 +26,7 @@ import { isColorMode } from './engine/generate';
 import { withOverride } from './engine/palette';
 import type { TemplateStyle } from './engine/types';
 import { ACCEPTED_TYPES } from './state/image';
-import { formatLength } from './state/settings';
+import { sizeLabel, spacingToDpi } from './state/settings';
 import { useDotArt } from './state/useDotArt';
 import { CropModal } from './ui/CropModal';
 import { ExportPanel } from './ui/ExportPanel';
@@ -156,7 +156,8 @@ export function App() {
   const summary = stats
     ? [
         `${stats.dotCount.toLocaleString()} dots`,
-        `${formatLength(stats.widthMm, unit)} × ${formatLength(stats.heightMm, unit)}`,
+        sizeLabel(stats.widthMm, stats.heightMm),
+        `${Number(spacingToDpi(settings.dots.spacingMm).toFixed(2))} dots/in`,
         isColor ? `${stats.colorCount} colors` : 'black & white',
       ].join(' · ')
     : 'Generating…';
